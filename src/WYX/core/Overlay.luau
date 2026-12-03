@@ -3,22 +3,11 @@ local Mascot = require(script.Parent.Mascot)
 local Players = game:GetService('Players')
 local Run = game:GetService('RunService')
 local Marketplace = game:GetService('MarketplaceService')
+local Portrait = require(script.Parent.Parent.components.Portrait)
 local Overlay = {}
 
 function Overlay.Avatar(w, parent, size, x, y)
-    local image = UI.New('ImageLabel', parent, {
-        Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(x, y), Image = '',
-    })
-    UI.Bind(w, image, 'BackgroundColor3', 'Surface')
-    UI.Round(image, size / 2)
-    w.scope:Add(task.spawn(function()
-        local ok, url = pcall(function()
-            return Players:GetUserThumbnailAsync(Players.LocalPlayer.UserId,
-                Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
-        end)
-        if ok and image.Parent then image.Image = url end
-    end))
-    return image
+    return Portrait.Create(w, parent, Players.LocalPlayer, size, x, y)
 end
 
 function Overlay.Attach(w, options)

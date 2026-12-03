@@ -4,7 +4,7 @@ local MeuScript = require(script.Parent:WaitForChild("MeuScript"))
 local janela = WYX:CreateWindow({Overlay = true})
 janela:CreateDashboard()
 
-local geral = janela:CreateTab({Name = "Geral", Icon = "◇"})
+local geral = janela:CreateTab({Name = "Geral", Icon = "sliders"})
 local camera = geral:CreateSection("Câmera")
 local fov = camera:CreateSlider({
     Name = "Campo de visão",
@@ -21,15 +21,15 @@ camera:CreateButton({
     end,
 })
 
-local servidor = janela:CreateTab({Name = "Servidor", Icon = "♧"})
+local servidor = janela:CreateTab({Name = "Servidor", Icon = "players"})
 servidor:CreatePlayerList({
     Name = "Jogadores online",
     Callback = function(player)
-        janela:CreateNotification({Title = player.DisplayName, Content = "@" .. player.Name})
+        janela:CreateNotification({Player = player, Title = player.DisplayName, Content = "@" .. player.Name})
     end,
 })
 
-local visual = janela:CreateTab({Name = "Visual", Icon = "⚙"})
+local visual = janela:CreateTab({Name = "Visual", Icon = "settings"})
 local hud = visual:CreateToggle({
     Name = "Mostrar overlay",
     Default = janela.overlayEnabled,

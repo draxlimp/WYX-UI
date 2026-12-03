@@ -1,4 +1,5 @@
 local UI=require(script.Parent.Parent.utils.UI)
+local Portrait=require(script.Parent.Portrait)
 local Gesture=require(script.Parent.Parent.utils.Gesture)
 local Scope=require(script.Parent.Parent.utils.Scope)
 local UIS=game:GetService('UserInputService')
@@ -89,16 +90,95 @@ function C.CreateSearchBar(s,o)
     o=o or {}; local w,r,_,h,scope=base(s,o); local box=UI.Box(w,r,'',{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-10,.5,0),Size=UDim2.new(.46,-8,0,32),PlaceholderText='Pesquisar...'})
     scope:Connect(box:GetPropertyChangedSignal('Text'),function() UI.Call(w,o.Callback,box.Text) end); function h:Get() return box.Text end; function h:Set(v) box.Text=tostring(v) end; return h
 end
-function C.CreatePlayerList(s,o)
-    o=o or {}; local w,r,label,h,scope=base(s,o,220); label.Size=UDim2.new(1,-24,0,32)
-    local scroll=UI.New('ScrollingFrame',r,{Position=UDim2.fromOffset(12,34),Size=UDim2.new(1,-24,1,-46),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y}); UI.List(scroll,4)
-    local rows=Scope.new(); scope:Add(rows)
-    local function refresh(exclude)
-        rows:Destroy(); rows=Scope.new()
-        for _,p in ipairs(Players:GetPlayers()) do if p~=exclude then
-            local b=rows:Add(UI.Button(w,scroll,p.DisplayName..'  (@'..p.Name..')',{Size=UDim2.new(1,-6,0,30),TextTruncate=Enum.TextTruncate.AtEnd},rows)); rows:Connect(b.Activated,function() UI.Call(w,o.Callback,p) end)
-        end end
+function C.CreatePlayerList(s, o)
+    o = o or {}
+    local w, card, title, handle, scope = base(s, o, 302)
+    title.Size = UDim2.new(1,-90,0,42)
+    local total = UI.Text(w, card, '', {
+        AnchorPoint = Vector2.new(1,0), Position = UDim2.new(1,-12,0,0),
+        Size = UDim2.fromOffset(72,42), TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right,
+    }, 'AccentLight')
+    local scroll = UI.New('ScrollingFrame', card, {
+        Position = UDim2.fromOffset(10,43), Size = UDim2.new(1,-20,1,-53),
+        BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
+        CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    })
+    UI.List(scroll,5)
+    local empty = UI.Text(w, scroll, 'Nenhum jogador encontrado', {
+        Size = UDim2.new(1,-6,0,48), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 12,
+    }, 'Muted')
+    local rows = {}
+    local selected
+    local function apply(query, titleMatches)
+        local visible, count = 0, 0
+        for _, item in pairs(rows) do
+            count = count + 1
+            item.button.Visible = titleMatches or item.search:find(query,1,true) ~= nil
+            if item.button.Visible then visible = visible + 1 end
+        end
+        empty.Visible = visible == 0
+        total.Text = count .. ' online'
+        return titleMatches or visible > 0
     end
-    scope:Add(function() rows:Destroy() end); scope:Connect(Players.PlayerAdded,function() refresh() end); scope:Connect(Players.PlayerRemoving,refresh); refresh(); return h
+    local tab = s.tab
+    tab.rowFilters[card] = apply
+    scope:Add(function() tab.rowFilters[card] = nil end)
+    local function refilter()
+        tab:Filter(tab == w.selected and w.search.Text or '')
+    end
+    local function mark(item, active)
+        UI.Bind(w,item.button,'BackgroundColor3',active and 'Selected' or 'Base')
+        item.accent.Visible = active
+    end
+    local function add(player)
+        if rows[player] then return end
+        local rowScope = scope:Add(Scope.new())
+        local button = rowScope:Add(UI.Button(w,scroll,'',{
+            Name = 'Player_' .. player.UserId, Size = UDim2.new(1,-6,0,54),
+            LayoutOrder = player == Players.LocalPlayer and -1 or 0,
+        },rowScope,'Base'))
+        Portrait.Create(w,button,player,38,10,8)
+        UI.Text(w,button,player.DisplayName,{
+            Position = UDim2.fromOffset(60,6), Size = UDim2.new(1,-120,0,22),
+            TextSize = 14, TextTruncate = Enum.TextTruncate.AtEnd,
+        })
+        UI.Text(w,button,'@' .. player.Name,{
+            Position = UDim2.fromOffset(60,29), Size = UDim2.new(1,-120,0,16),
+            TextSize = 11, TextTruncate = Enum.TextTruncate.AtEnd,
+        },'Muted')
+        UI.Text(w,button,player == Players.LocalPlayer and 'Você' or 'Online',{
+            Position = UDim2.new(1,-67,0,0), Size = UDim2.fromOffset(47,54),
+            TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right,
+        },'Muted')
+        local dot = UI.New('Frame',button,{
+            Position = UDim2.new(1,-14,.5,-3), Size = UDim2.fromOffset(6,6), BorderSizePixel = 0,
+        })
+        UI.Round(dot,3)
+        UI.Bind(w,dot,'BackgroundColor3','Success')
+        local accent = UI.New('Frame',button,{
+            Position = UDim2.fromOffset(0,12), Size = UDim2.fromOffset(2,30),
+            BorderSizePixel = 0, Visible = false,
+        })
+        UI.Bind(w,accent,'BackgroundColor3','AccentLight')
+        local item = {button=button, scope=rowScope, accent=accent,
+            search=string.lower(player.DisplayName .. ' @' .. player.Name)}
+        rows[player] = item
+        rowScope:Connect(button.Activated,function()
+            if selected and rows[selected] then mark(rows[selected],false) end
+            selected = player
+            mark(item,true)
+            UI.Call(w,o.Callback,player)
+        end)
+    end
+    scope:Connect(Players.PlayerAdded,function(player) add(player); refilter() end)
+    scope:Connect(Players.PlayerRemoving,function(player)
+        local item = rows[player]
+        if item then rows[player] = nil; item.scope:Destroy() end
+        if selected == player then selected = nil end
+        refilter()
+    end)
+    for _, player in ipairs(Players:GetPlayers()) do add(player) end
+    refilter()
+    return handle
 end
 return C

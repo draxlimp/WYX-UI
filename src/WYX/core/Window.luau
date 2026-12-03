@@ -3,6 +3,8 @@ local Scope=require(script.Parent.Parent.utils.Scope)
 local Motion=require(script.Parent.Parent.animations.Motion)
 local Royal=require(script.Parent.Parent.themes.Royal)
 local Gesture=require(script.Parent.Parent.utils.Gesture)
+local Portrait=require(script.Parent.Parent.components.Portrait)
+local Icon=require(script.Parent.Parent.components.Icon)
 local Controls=require(script.Parent.Parent.components.Controls)
 local Mascot=require(script.Parent.Mascot)
 local Startup=require(script.Parent.Startup)
@@ -18,6 +20,7 @@ for name,fn in pairs(Controls) do Section[name]=fn; Tab[name]=function(self,o) i
 function Window.new(o)
     o=o or {}; assert(RunService:IsClient(),'WYX deve ser carregada por um LocalScript')
     local w=setmetatable({Theme=table.clone(Royal),scope=Scope.new(),bindings=setmetatable({},{__mode='k'}),tabs={},settings=o.Settings or {},ready=false},Window)
+    w.iconAtlas=o.IconAtlas
     w.toggleKey=o.ToggleKey or Enum.KeyCode.RightShift; w.overlayKey=o.OverlayKey or Enum.KeyCode.F8; w.motion=Motion.new(o.AnimationScale); w.scope:Add(w.motion)
     for k,v in pairs(o.Theme or {}) do if w.Theme[k] and typeof(v)=='Color3' then w.Theme[k]=v end end
     w.gui=w.scope:Add(UI.New('ScreenGui',o.Parent or Players.LocalPlayer:WaitForChild('PlayerGui'),{Name='WYX_UI',ResetOnSpawn=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,DisplayOrder=o.DisplayOrder or 20}))
@@ -70,7 +73,7 @@ function Window:SetOverlay(state) self.overlayEnabled=state==true; self.overlay.
 function Window:SetMenuSync(state) self.menuSync=state==true; self:SetSetting('MenuSync',self.menuSync) end
 function Window:SetToggleKey(key) assert(typeof(key)=='EnumItem' and key.EnumType==Enum.KeyCode); self.toggleKey=key end
 function Window:SetOverlayKey(key) assert(typeof(key)=='EnumItem' and key.EnumType==Enum.KeyCode); self.overlayKey=key end
-function Window:CreateDashboard(o) local t=self:CreateTab({Name='Home',Icon='⌂',Dashboard=true}); Dashboard.Build(self,t,o or {}); return t end
+function Window:CreateDashboard(o) local t=self:CreateTab({Name='Home',Icon='home',Dashboard=true}); Dashboard.Build(self,t,o or {}); return t end
 function Window:SetTheme(theme)
     for k,v in pairs(theme) do if self.Theme[k] and typeof(v)=='Color3' then self.Theme[k]=v end end
     for obj,props in pairs(self.bindings) do if obj.Parent then if props.BackgroundColor3 then self.motion:Cancel(obj) end; for prop,key in pairs(props) do obj[prop]=self.Theme[key] end end end
@@ -86,22 +89,41 @@ end
 function Window:CreateNotification(o)
     o=o or {}; assert(not self.scope.closed,'Janela encerrada'); local w=self; local scope=Scope.new(); w.scope:Add(scope)
     local n=scope:Add(UI.New('CanvasGroup',w.toasts,{Size=UDim2.new(1,0,0,76),GroupTransparency=1,ZIndex=10})); UI.Bind(w,n,'BackgroundColor3','Panel'); UI.Round(n); UI.Stroke(w,n)
-    UI.Text(w,n,o.Title or 'WYX',{Position=UDim2.fromOffset(12,7),Size=UDim2.new(1,-48,0,22),TextSize=14},'AccentLight')
-    UI.Text(w,n,o.Content or '',{Position=UDim2.fromOffset(12,30),Size=UDim2.new(1,-24,0,39),TextWrapped=true,TextSize=12},'Muted')
+    local inset=12
+    if o.Player then Portrait.Create(w,n,o.Player,44,10,16); inset=65 end
+    UI.Text(w,n,o.Title or 'WYX',{Position=UDim2.fromOffset(inset,7),Size=UDim2.new(1,-inset-36,0,22),TextSize=14},'AccentLight')
+    UI.Text(w,n,o.Content or '',{Position=UDim2.fromOffset(inset,30),Size=UDim2.new(1,-inset-12,0,39),TextWrapped=true,TextSize=12},'Muted')
     local x=UI.Button(w,n,'×',{Position=UDim2.new(1,-34,0,6),Size=UDim2.fromOffset(26,24)},scope)
     local closing=false; local function dismiss() if closing or scope.closed then return end; closing=true; w.motion:Play(n,{GroupTransparency=1},.18); scope:Add(task.delay(.2*w.motion.scale,function() scope:Destroy() end)) end
     scope:Connect(x.Activated,dismiss); w.motion:Play(n,{GroupTransparency=0},.22); scope:Add(task.delay(math.max(.5,tonumber(o.Duration) or 4),dismiss)); return {Destroy=dismiss}
 end
 function Window:CreateTab(o)
-    o=type(o)=='string' and {Name=o} or o or {}; local w=self; local t=setmetatable({window=w,rows={},sections={},name=o.Name or 'Aba',icon=o.Icon or '·',dashboard=o.Dashboard==true},Tab)
-    t.button=UI.Button(w,w.nav,t.icon,{Size=UDim2.fromOffset(33,30),TextSize=16,TextTruncate=Enum.TextTruncate.AtEnd})
+    o=type(o)=='string' and {Name=o} or o or {}; local w=self; local t=setmetatable({window=w,rows={},rowFilters={},sections={},name=o.Name or 'Aba',icon=o.Icon or 'sliders',dashboard=o.Dashboard==true},Tab)
+    t.button=UI.Button(w,w.nav,Icon.Has(t.icon) and '' or t.icon,{Size=UDim2.fromOffset(33,30),TextSize=16,TextTruncate=Enum.TextTruncate.AtEnd},w.scope,'Base')
+    if Icon.Has(t.icon) then
+        t.graphic=Icon.Draw(w,t.button,t.icon,18,UDim2.fromOffset(8,6),'Muted')
+        t.caption=UI.Text(w,t.button,t.name,{Position=UDim2.fromOffset(32,0),Size=UDim2.new(1,-35,1,0),TextSize=12,Visible=false,TextTruncate=Enum.TextTruncate.AtEnd},'AccentLight')
+    end
     t.page=UI.New('ScrollingFrame',w.pages,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,BorderSizePixel=0,Visible=false,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=3}); UI.List(t.page,9); UI.New('UIPadding',t.page,{PaddingRight=UDim.new(0,5)})
     w:Tooltip(t.button,t.name,w.scope); w.tabs[#w.tabs+1]=t; w.scope:Connect(t.button.Activated,function() t:Select() end); if not w.selected then t:Select() end; return t
 end
 function Tab:Select()
     local w=self.window
-    if w.selected then local old=w.selected; old.page.Visible=false; old.button.Text=old.icon; old.button.TextSize=16; old.button.Size=UDim2.fromOffset(33,30); UI.Bind(w,old.button,'TextColor3','Muted') end
-    w.selected=self; self.page.Visible=true; self.button.Text=self.icon..'  '..self.name; self.button.Size=UDim2.fromOffset(math.max(74,#self.name*7+30),30); self.button.TextSize=12; UI.Bind(w,self.button,'TextColor3','AccentLight')
+    local function selectTab(tab, selected)
+        tab.page.Visible=selected
+        tab.button.Size=UDim2.fromOffset(selected and math.max(78,#tab.name*8+39) or 33,30)
+        UI.Bind(w,tab.button,'BackgroundColor3', selected and 'Selected' or 'Base')
+        if tab.graphic then
+            tab.caption.Visible=selected
+            Icon.Tint(w,tab.graphic,selected and 'AccentLight' or 'Muted')
+        else
+            tab.button.Text=selected and (tab.icon..'  '..tab.name) or tab.icon
+            tab.button.TextSize=selected and 12 or 16
+        end
+    end
+    if w.selected then selectTab(w.selected,false) end
+    w.selected=self
+    selectTab(self,true)
     w.search.Visible=not self.dashboard; w.pages.Position=UDim2.fromOffset(0,self.dashboard and 0 or 38); w.pages.Size=UDim2.new(1,0,1,self.dashboard and 0 or -38)
     w.search.Text=''; self:Filter(''); self.page.Position=UDim2.fromOffset(8,0); w.motion:Play(self.page,{Position=UDim2.fromOffset(0,0)},.19)
 end
@@ -109,7 +131,7 @@ function Tab:Register(row,name,scope)
     self.rows[row]=string.lower(name); scope:Add(function() self.rows[row]=nil end); self:Filter(self.window.search.Text)
 end
 function Tab:Filter(query)
-    query=string.lower(query or ''); for row,name in pairs(self.rows) do row.Visible=query=='' or string.find(name,query,1,true)~=nil end
+    query=string.lower(query or ''); for row,name in pairs(self.rows) do local match=query=='' or string.find(name,query,1,true)~=nil; if self.rowFilters[row] then row.Visible=self.rowFilters[row](query,match) else row.Visible=match end end
     for _,s in ipairs(self.sections) do local visible=query==''; if not visible then for _,row in ipairs(s.body:GetChildren()) do if self.rows[row] and row.Visible then visible=true; break end end end; s.body.Visible=visible end
 end
 function Tab:CreateSection(o)

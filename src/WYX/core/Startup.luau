@@ -53,7 +53,7 @@ function Startup.Show(w,options,done)
     if scope.closed then return end; sub.Text='Step '..i..' of 4'; rows[i].Text='◉   '..labels[i]; UI.Bind(w,rows[i],'TextColor3','AccentLight'); wait(.60)
     local ok,result=pcall(check); local good=ok and result; all=all and good; rows[i].Text=(good and '✓   ' or '!   ')..labels[i]; UI.Bind(w,rows[i],'TextColor3',good and 'AccentLight' or 'Danger'); wait(.42)
    end
-   w.compatible=all; if w.homeStatus then w.homeStatus.Text=(all and '✓  Roblox compatível' or '!  Verifique recursos')..'     •  Interface local' end
+   w.compatible=all; if w.homeStatus then w.homeStatus.Text=(all and '✓  Roblox compatível' or '!  Verifique recursos') end
    title.Text=all and 'Roblox compatible' or 'Compatibility warning'; sub.Text=all and 'All good, opening interface...' or 'Alguns recursos não carregaram'; wait(.7)
    spin:Disconnect(); logo.Visible=false; steps.Visible=false; title.Visible=false; sub.Visible=false
    local outline,segments=Mascot.Create(w,card,112,true); outline.AnchorPoint=Vector2.new(.5,.5); outline.Position=UDim2.fromScale(.5,.42)

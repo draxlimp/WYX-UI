@@ -4,7 +4,7 @@
     <Properties>
       <string name="Name">WYX</string>
       <ProtectedString name="Source">local Window=require(script.core.Window)
-local WYX={Version='0.3.0'}
+local WYX={Version='0.4.0'}
 function WYX:CreateWindow(options) return Window.new(options) end
 return WYX
 </ProtectedString>
@@ -57,6 +57,7 @@ return Motion
         <Properties>
           <string name="Name">Controls</string>
           <ProtectedString name="Source">local UI=require(script.Parent.Parent.utils.UI)
+local Portrait=require(script.Parent.Portrait)
 local Gesture=require(script.Parent.Parent.utils.Gesture)
 local Scope=require(script.Parent.Parent.utils.Scope)
 local UIS=game:GetService('UserInputService')
@@ -147,32 +148,241 @@ function C.CreateSearchBar(s,o)
     o=o or {}; local w,r,_,h,scope=base(s,o); local box=UI.Box(w,r,'',{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-10,.5,0),Size=UDim2.new(.46,-8,0,32),PlaceholderText='Pesquisar...'})
     scope:Connect(box:GetPropertyChangedSignal('Text'),function() UI.Call(w,o.Callback,box.Text) end); function h:Get() return box.Text end; function h:Set(v) box.Text=tostring(v) end; return h
 end
-function C.CreatePlayerList(s,o)
-    o=o or {}; local w,r,label,h,scope=base(s,o,220); label.Size=UDim2.new(1,-24,0,32)
-    local scroll=UI.New('ScrollingFrame',r,{Position=UDim2.fromOffset(12,34),Size=UDim2.new(1,-24,1,-46),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y}); UI.List(scroll,4)
-    local rows=Scope.new(); scope:Add(rows)
-    local function refresh(exclude)
-        rows:Destroy(); rows=Scope.new()
-        for _,p in ipairs(Players:GetPlayers()) do if p~=exclude then
-            local b=rows:Add(UI.Button(w,scroll,p.DisplayName..'  (@'..p.Name..')',{Size=UDim2.new(1,-6,0,30),TextTruncate=Enum.TextTruncate.AtEnd},rows)); rows:Connect(b.Activated,function() UI.Call(w,o.Callback,p) end)
-        end end
+function C.CreatePlayerList(s, o)
+    o = o or {}
+    local w, card, title, handle, scope = base(s, o, 302)
+    title.Size = UDim2.new(1,-90,0,42)
+    local total = UI.Text(w, card, '', {
+        AnchorPoint = Vector2.new(1,0), Position = UDim2.new(1,-12,0,0),
+        Size = UDim2.fromOffset(72,42), TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right,
+    }, 'AccentLight')
+    local scroll = UI.New('ScrollingFrame', card, {
+        Position = UDim2.fromOffset(10,43), Size = UDim2.new(1,-20,1,-53),
+        BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
+        CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    })
+    UI.List(scroll,5)
+    local empty = UI.Text(w, scroll, 'Nenhum jogador encontrado', {
+        Size = UDim2.new(1,-6,0,48), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 12,
+    }, 'Muted')
+    local rows = {}
+    local selected
+    local function apply(query, titleMatches)
+        local visible, count = 0, 0
+        for _, item in pairs(rows) do
+            count = count + 1
+            item.button.Visible = titleMatches or item.search:find(query,1,true) ~= nil
+            if item.button.Visible then visible = visible + 1 end
+        end
+        empty.Visible = visible == 0
+        total.Text = count .. ' online'
+        return titleMatches or visible &gt; 0
     end
-    scope:Add(function() rows:Destroy() end); scope:Connect(Players.PlayerAdded,function() refresh() end); scope:Connect(Players.PlayerRemoving,refresh); refresh(); return h
+    local tab = s.tab
+    tab.rowFilters[card] = apply
+    scope:Add(function() tab.rowFilters[card] = nil end)
+    local function refilter()
+        tab:Filter(tab == w.selected and w.search.Text or '')
+    end
+    local function mark(item, active)
+        UI.Bind(w,item.button,'BackgroundColor3',active and 'Selected' or 'Base')
+        item.accent.Visible = active
+    end
+    local function add(player)
+        if rows[player] then return end
+        local rowScope = scope:Add(Scope.new())
+        local button = rowScope:Add(UI.Button(w,scroll,'',{
+            Name = 'Player_' .. player.UserId, Size = UDim2.new(1,-6,0,54),
+            LayoutOrder = player == Players.LocalPlayer and -1 or 0,
+        },rowScope,'Base'))
+        Portrait.Create(w,button,player,38,10,8)
+        UI.Text(w,button,player.DisplayName,{
+            Position = UDim2.fromOffset(60,6), Size = UDim2.new(1,-120,0,22),
+            TextSize = 14, TextTruncate = Enum.TextTruncate.AtEnd,
+        })
+        UI.Text(w,button,'@' .. player.Name,{
+            Position = UDim2.fromOffset(60,29), Size = UDim2.new(1,-120,0,16),
+            TextSize = 11, TextTruncate = Enum.TextTruncate.AtEnd,
+        },'Muted')
+        UI.Text(w,button,player == Players.LocalPlayer and 'Você' or 'Online',{
+            Position = UDim2.new(1,-67,0,0), Size = UDim2.fromOffset(47,54),
+            TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right,
+        },'Muted')
+        local dot = UI.New('Frame',button,{
+            Position = UDim2.new(1,-14,.5,-3), Size = UDim2.fromOffset(6,6), BorderSizePixel = 0,
+        })
+        UI.Round(dot,3)
+        UI.Bind(w,dot,'BackgroundColor3','Success')
+        local accent = UI.New('Frame',button,{
+            Position = UDim2.fromOffset(0,12), Size = UDim2.fromOffset(2,30),
+            BorderSizePixel = 0, Visible = false,
+        })
+        UI.Bind(w,accent,'BackgroundColor3','AccentLight')
+        local item = {button=button, scope=rowScope, accent=accent,
+            search=string.lower(player.DisplayName .. ' @' .. player.Name)}
+        rows[player] = item
+        rowScope:Connect(button.Activated,function()
+            if selected and rows[selected] then mark(rows[selected],false) end
+            selected = player
+            mark(item,true)
+            UI.Call(w,o.Callback,player)
+        end)
+    end
+    scope:Connect(Players.PlayerAdded,function(player) add(player); refilter() end)
+    scope:Connect(Players.PlayerRemoving,function(player)
+        local item = rows[player]
+        if item then rows[player] = nil; item.scope:Destroy() end
+        if selected == player then selected = nil end
+        refilter()
+    end)
+    for _, player in ipairs(Players:GetPlayers()) do add(player) end
+    refilter()
+    return handle
 end
 return C
 </ProtectedString>
         </Properties>
       </Item>
+      <Item class="ModuleScript" referent="RBX00000000000000000000000000000005">
+        <Properties>
+          <string name="Name">Icon</string>
+          <ProtectedString name="Source">local UI = require(script.Parent.Parent.utils.UI)
+local atlas = require(script.Parent.IconPixels)
+local Icon = {}
+local names = {home = 0, sliders = 1, players = 2, settings = 3}
+local side = atlas.size
+
+function Icon.Has(name)
+    return names[name] ~= nil
+end
+
+local function texture(w)
+    if w.iconContent ~= nil then return w.iconContent end
+    w.iconContent = false
+    -- One shared alpha atlas per window, generated from the four PNG files.
+    local ok, content = pcall(function()
+        local width = side * 4
+        local image = game:GetService('AssetService'):CreateEditableImage({Size = Vector2.new(width, side)})
+        if not image then return false end
+        w.scope:Add(image)
+        local pixels = buffer.create(width * side * 4)
+        for name, offset in pairs(names) do
+            local data = atlas[name]
+            for y = 0, side - 1 do
+                for x = 0, side - 1 do
+                    local i = 2 * (y * side + x) + 1
+                    local alpha = tonumber(data:sub(i, i + 1), 16)
+                    buffer.writeu32(pixels, 4 * (y * width + offset * side + x), 0xffffff + alpha * 0x1000000)
+                end
+            end
+        end
+        image:WritePixelsBuffer(Vector2.new(0, 0), image.Size, pixels)
+        return Content.fromObject(image)
+    end)
+    if ok then w.iconContent = content end
+    return w.iconContent
+end
+
+function Icon.Tint(w, icon, key)
+    for _, part in ipairs(icon.parts) do
+        UI.Bind(w, part, icon.property, key)
+    end
+end
+
+function Icon.Draw(w, parent, name, size, position, key)
+    local root = UI.New('Frame', parent, {
+        Name = name, BackgroundTransparency = 1, Size = UDim2.fromOffset(size,size), Position = position,
+    })
+    local icon = {root = root, parts = {}, property = 'ImageColor3'}
+    local content = not w.iconAtlas and texture(w)
+    if w.iconAtlas or content then
+        local image = UI.New('ImageLabel', root, {
+            Size = UDim2.fromScale(1,1), BackgroundTransparency = 1,
+            ImageRectOffset = Vector2.new(names[name]*side, 0), ImageRectSize = Vector2.new(side,side),
+        })
+        if w.iconAtlas then image.Image = w.iconAtlas else image.ImageContent = content end
+        table.insert(icon.parts, image)
+    else
+        -- Published experiences can disable EditableImage. Keep the PNG silhouette offline.
+        icon.property = 'BackgroundColor3'
+        for _, strip in ipairs(atlas.fallback[name]) do
+            local part = UI.New('Frame', root, {
+                BorderSizePixel = 0, Position = UDim2.fromScale(strip[1]/20,strip[2]/20),
+                Size = UDim2.fromScale(strip[3]/20,1/20), BackgroundTransparency = 1-strip[4]/3,
+            })
+            table.insert(icon.parts, part)
+        end
+    end
+    Icon.Tint(w, icon, key or 'Muted')
+    return icon
+end
+return Icon
+</ProtectedString>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="RBX00000000000000000000000000000006">
+        <Properties>
+          <string name="Name">IconPixels</string>
+          <ProtectedString name="Source">-- Alpha from assets/icons/atlas.png, with 20px strips for the offline renderer.
+return {
+    size = 32,
+    home = '00000000000000000000000000000001010000000000000000000000000000000000000000000000000000000000020000030000000000000000000000000000000000000000000000000000000300040c00020000000000000000000000000000000000000000000000000004003ed4e66000040000000000000000000000000000000000000000000000040047f6ffffff6d0003010000000000000000000000000000000000000000040050f6fffffcffff7c000301000000000000000000000000000000000000040058fcfffd5f40f1ffff8700030100000000000000000000000000000000040067fffefd5b00003be7ffff890003010000000000000000000000000001030075fffff850000505002de6ffff9b00010100000000000000000000000103007bfffff14400040000040028ddffffa103010200000000000000000001020087ffffe73b000400000000030021d7ffffad0301020000000000000001020091ffffe12e000400000000000004001fd3ffffad03000200000000000101009bffffdc2200040000000000000000030017d0ffffb5090002000000010003aafffdd01f000300000000000000000000030013c7fcffba09000100010108adfffcec1d0003000000000101010100000000030019ebfbffbc1301010203abfffcfefb330203000001030000000003010000030135fcfefbffbc05020009f0fff4fcff40000300010000061010070000010003003ffffdfcfff50d000100437856fdff3c000301000788d8e6e6d88d09000103003dfffe6e7a4300010000000034ffff3c00040208b9ffffffffffffbe070104003dffff4900000000000006043bffff3c00070064fffdc37676bffdff680007003dffff5004060000000003003bffff3c000600affddd09000006dbfdb10006003dffff4f00030000000003004dffff3d000500b2ffc300050500c3ffbf0004003dffff4f00030000000003004fffff3d000500b2ffc701010101c7ffb40005003dffff4f000300000000030050ffff3e000500b2ffc600010100c6ffb70005003effff4f000300000000030044ffff3b020602b2ffc601020201c6ffc50105023cffff4f00030000000003003bffff42000000b1ffc500000000c5ffc400000042fffe4d000300000000020028fffcddc0c3c1ecfcf0c2c2c2c2f0fcf0c2c3c0ddfcff2c0002000000000002009fffffffffffffffffffffffffffffffffffffffffa5020200000000000001010367aebabbbbbdbebdbbbbbbbbbdbebdbbbbbab06f050101000000000000000000000000000000000000000000000000000000000000000000000000000000000103030202020202020202020202020202020203030100000000000000000000000000000000000000000000000000000000000000000000000000',
+    sliders = '00000000000000000000010101000000000000000000000000000000000000000000000000000000010300000003000000000000000000000000000000000000000000000000000100000511000000000000000000000000000000000000000000000001010102000f89d7e9ca6e0102020101010101010101010101010000000000010000000010d0ffffffffff9f000000000000000000000000000001000000000013180e0e97fff99f6fbaffff620b14141918171218190d0d1910000000020394e9eddee5fefda2000008d9fdfae1e6eaefefeee8efefe2e1ede69f04010009f3fffffffffeff67000c00b0fefffffffffffffffffffffffffffff90c0001003c7c797f90e7fdcc190034ecffc68d939191919191919191917f8b4200010000000000000064ffffe4c3f0fff7220000000000000000000000000000000000000304040406008fffffffffee510006030305050000000306030404030000000000000000000100418f9f7a20000200000100002b483100000200000000000000010303030303050000000000060303050024b9f9fffcc6390005030100000000000000000000000000000000000000000cdbfffffdfffff42800000000000100114e4f4f4f4f4f4f4f4f4f4f4f4f524c9ffff9772f63eeffbd4d4a1300010106cafffffffffffffffffffffffffffffffffeb200000093feffffffd508010108d3fffffffffffffffffffffffffffffffffeaf0001008afefeffffd408010100113a3939393939393939393939393c3999fff76a1d4ee8ffba393d12000100000000000000000000000000000000000014e4fffff2fffffa330000000000000001030303030305000000000005030204002bc6ffffffd6490005030100000000000000000002000c5d8677330001000002000035563f0800020000000000000002040404060035d6fffffffc830006040406040000000207040404020000000000000000000ae2fffed4e8ffff68000000000000000000000000000000000200367c797c77acfff85e041cc8fde67c7a7a7a7a7a7a7a7a7a7a797c3700020105e7fffffffffffdd200050059fffefffffffffffffffffffffffffff50b0001029adfdcdfddf1fee613000084fdfce8dddedededededededee6dee0a104010000000b0a0d0943ffffc75d80f4ffad120c0b0a0a0a0a0a0a0a110b0b00000000000100000000008cffffffffffdf1f0000000000000000000000000001000000000001010101020067cbeae1a01f00030101010101010101010101010000000000000000000000010000110c0000020000000000000000000000000000000000000000000000000003000000030200000000000000000000000000000000000000000000000000000001010100000000000000000000000000000000000000',
+    players = '0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010101000000000000000000000000000000000000000000000000000000020300000003030000000000000000000000000000000000000000000000000200000510070000020000000000000000000000000000000000000000000002003499d7edda9f4200010000000000000000000000000000000000000000020076faffffffffffff8b0103010000000101000000000000000000000000030066ffffb24e344aa8ffff85000300030100000202000000000000000000010018eeff8d00000000007cfffc2e00040000150f0000020000000000000000040065ffd505020402040300c2ff89010059c2efe6ae35000200000000000000030091fe91000400000004017afeb60083fffffffffff5400002000000000000030097fe890204000000040271ffab30fffe8f2b3dc1ffdd0a01010000000000040079ffba00050100010600a6fe8a7bfeb200000019eaff430003000000000002002cfbfc54000000000041f5ff378efe8103090600c8fe5a0003000000000000030097fff4660e010b5becffb60088ffbc00000022efff3f0003000000000000010500b9ffffdfc9ddffffc00b0435ffffa33b4fceffd5080101000000000001020046c3fffffffffffffebf3600006bfcffffffffe2210003000000000001020085fffff2ab756680b9fbfffa6a259ffcffffffffe2640100010000000003008fffff9422000000000030affffff3ffffcaafb5e6ffffab0702010000030062fffc6d00000304040402000093ffffca3b000000137af7ff9c000200020016e8ff820005020000000000030200b3ffb800020303000053faff480003040070ffda07030100000000000000030026f5ff43040603050900a2feaa00030200b7fe7a01060202020202020202030500b1ff7f00000000000038ffe109000008dfff31000000000000000000000000006cffd7999c9b9b9b99adfcf711000010f1fc5b3134323232323232323232353182fcffffffffffffffffffac03020204ccffffffffffffffffffffffffffffffffffc3858b89898988896608000102002fc5edeeeeeeeeeeeeeeeeeeeeeeeeedeaab1100000000000000000000000000000010101010101010101010101010100f000004040404040404040100000000020000000000000000000000000000000002010000000000000000000000000000000101010101010101010101010101010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000',
+    settings = '000000000000000000000000000300000000030000000000000000000000000000000000000000000000000000000c10100c00000000000000000000000000000000000000000001020000010490e8ebebe88a0201000002010000000000000000000000000002000000050151ffffffffffff4f010500000002000000000000000000000003000c290000007afcdc5a63e8fd72000000280b0002000000000000000000030035d8f6bc271ab8fbc20000d1fbb3172bbef6d62d000300000000000000020036ecffffffececffff8f0403adffffe7eeffffffe32b00020000000000020129ecffea80e9ffffe7941201021ea1eeffffdc81f1ffe61f010100000000040079fff84300259078170000000000001d8189190054fcff67000400000000030045fffd87000000000000000000000000000000018cfffd3600020000000000030198ffff3e020800035cadc9c8a2490003080146fffe860003000000000002000037feff5800011bc1ffffffffffffa708040063fff81f00000200000000001332acfcde0d000ed0ffffb9828cceffffac010016ecfd9a3110000000020062e6ffffff88000080fffa67000000038effff4f0000a0ffffffe34b0002000beeffffeaac150108dafd9c000404050001cdfeb100021bb7edfcffdc05010011edfe741600000024f6ff4902040000050076ffd5050100011a8dfde60d000010ebff39000004002cfbff3a02030000040262ffd8070003000064ffea10000010f4fbc6904e00000ee5fe75000702030600acfec30102005a8fccfced0c000203b8ffffffff530000a7ffe935000000004cf7ff75000066ffffffff9b000301000d779de1febd00002cf5ffec75343e86f3ffd80e0004d3fed8966507000100000000005afef83800004cf1ffffffffffffdb2a000049fdfb3b000000000000000107005cffff580009002a9fe3fdfcd98b1500090062fffa4800060100000000020021edffc40e0200000000102f2e09000000000214d3ffe519010100000000040073fffd430001473f02000000000000003f4100004ffeff63000400000000030041fffebe3db8ffffcc770a03040973c8ffffac3ed1fef93300020000000000020066fffffeffffffffff8104048afffffffffffeffff5f00020000000000000002006bfdffe25b45c4fbc30000cdfbc3436ceefff75a000300000000000000000003003c6319000066fee88688ebff6200002666330003000000000000000000000002000000050330fffffffffffd2e0305000000020000000000000000000000000003040100010051b2b9b9b34b0002000204020000000000000000000000000000000000000001000000000000010000000000000000000000000000000000000000000000000003030303030300000000000000000000000000',
+    fallback = {
+        home = {{8,2,1,1}, {9,2,2,3}, {11,2,1,1}, {7,3,1,1}, {8,3,4,3}, {12,3,1,1}, {6,4,1,1}, {7,4,2,3}, {9,4,1,1}, {11,4,2,3}, {13,4,1,1}, {5,5,1,1}, {6,5,2,3}, {8,5,1,1}, {12,5,2,3}, {14,5,1,1}, {4,6,1,1}, {5,6,2,3}, {13,6,1,2}, {14,6,1,3}, {15,6,1,1}, {3,7,1,1}, {4,7,1,3}, {5,7,1,2}, {14,7,1,2}, {15,7,1,3}, {16,7,1,1}, {2,8,1,1}, {3,8,1,3}, {4,8,1,2}, {15,8,1,2}, {16,8,1,3}, {17,8,1,1}, {1,9,1,1}, {2,9,2,3}, {4,9,1,1}, {15,9,1,1}, {16,9,2,3}, {18,9,1,1}, {1,10,2,2}, {3,10,1,3}, {4,10,1,2}, {9,10,2,1}, {15,10,1,2}, {16,10,2,3}, {18,10,1,2}, {3,11,1,3}, {4,11,1,2}, {7,11,1,1}, {8,11,4,3}, {12,11,1,1}, {15,11,1,2}, {16,11,1,3}, {3,12,1,3}, {4,12,1,2}, {7,12,2,3}, {9,12,2,1}, {11,12,2,3}, {15,12,1,2}, {16,12,1,3}, {3,13,1,3}, {4,13,1,2}, {7,13,1,3}, {8,13,1,2}, {11,13,1,2}, {12,13,1,3}, {15,13,1,2}, {16,13,1,3}, {3,14,1,3}, {4,14,1,2}, {7,14,1,3}, {8,14,1,2}, {11,14,1,2}, {12,14,1,3}, {15,14,1,2}, {16,14,1,3}, {3,15,1,3}, {4,15,1,2}, {7,15,1,3}, {8,15,1,2}, {11,15,1,2}, {12,15,1,3}, {15,15,1,1}, {16,15,1,3}, {3,16,2,3}, {5,16,2,2}, {7,16,2,3}, {9,16,2,2}, {11,16,2,3}, {13,16,2,2}, {15,16,2,3}, {3,17,1,1}, {4,17,12,3}, {16,17,1,1}},
+        sliders = {{5,2,1,2}, {6,2,2,3}, {8,2,1,2}, {2,3,3,1}, {5,3,1,3}, {6,3,1,2}, {7,3,1,1}, {8,3,1,3}, {9,3,1,2}, {10,3,8,1}, {1,4,1,2}, {2,4,4,3}, {8,4,1,2}, {9,4,9,3}, {18,4,1,2}, {2,5,2,1}, {4,5,1,2}, {5,5,1,3}, {6,5,2,1}, {8,5,1,3}, {9,5,1,2}, {10,5,8,1}, {5,6,1,2}, {6,6,2,3}, {8,6,1,2}, {6,7,2,1}, {12,7,1,1}, {13,7,2,2}, {15,7,1,1}, {12,8,4,3}, {16,8,1,1}, {1,9,1,1}, {2,9,11,3}, {15,9,1,2}, {16,9,2,3}, {18,9,1,1}, {1,10,1,1}, {2,10,9,2}, {11,10,2,3}, {15,10,1,2}, {16,10,1,3}, {17,10,1,2}, {18,10,1,1}, {11,11,1,1}, {12,11,4,3}, {16,11,1,1}, {7,12,1,1}, {12,12,1,1}, {13,12,2,2}, {15,12,1,1}, {5,13,1,1}, {6,13,3,3}, {9,13,1,1}, {2,14,3,1}, {5,14,1,3}, {6,14,1,2}, {7,14,1,1}, {8,14,2,3}, {10,14,8,1}, {1,15,1,2}, {2,15,4,3}, {8,15,1,1}, {9,15,9,3}, {18,15,1,2}, {2,16,3,1}, {5,16,1,3}, {6,16,1,2}, {7,16,1,1}, {8,16,1,3}, {9,16,1,2}, {10,16,8,1}, {5,17,1,1}, {6,17,3,3}, {9,17,1,1}},
+        players = {{5,3,1,1}, {6,3,2,3}, {8,3,1,2}, {4,4,1,2}, {5,4,1,3}, {6,4,2,2}, {8,4,2,3}, {10,4,1,1}, {3,5,1,1}, {4,5,1,3}, {5,5,1,1}, {9,5,1,2}, {10,5,1,3}, {13,5,2,1}, {3,6,2,2}, {9,6,1,1}, {10,6,1,3}, {12,6,1,2}, {13,6,3,3}, {16,6,1,1}, {3,7,2,2}, {9,7,1,1}, {10,7,1,3}, {11,7,1,1}, {12,7,1,3}, {13,7,1,1}, {15,7,1,2}, {16,7,1,3}, {3,8,1,1}, {4,8,1,3}, {5,8,1,1}, {9,8,1,3}, {10,8,2,2}, {12,8,1,3}, {15,8,1,1}, {16,8,1,3}, {4,9,1,2}, {5,9,1,3}, {6,9,2,2}, {8,9,2,3}, {11,9,1,1}, {12,9,1,3}, {13,9,2,1}, {15,9,1,2}, {16,9,1,3}, {3,10,1,1}, {4,10,1,2}, {5,10,5,3}, {10,10,1,1}, {12,10,1,2}, {13,10,3,3}, {16,10,1,1}, {2,11,1,1}, {3,11,1,3}, {4,11,1,2}, {5,11,1,1}, {9,11,1,2}, {10,11,1,3}, {11,11,1,2}, {12,11,1,3}, {13,11,2,2}, {15,11,2,3}, {17,11,1,1}, {2,12,1,3}, {3,12,1,2}, {10,12,1,1}, {11,12,1,3}, {12,12,1,1}, {16,12,1,2}, {17,12,1,3}, {1,13,1,1}, {2,13,1,3}, {11,13,1,3}, {12,13,1,2}, {17,13,1,3}, {18,13,1,2}, {1,14,2,2}, {11,14,1,1}, {12,14,1,3}, {13,14,4,1}, {17,14,2,2}, {1,15,1,2}, {2,15,1,3}, {3,15,9,2}, {12,15,6,3}, {18,15,1,1}, {1,16,1,1}, {2,16,1,2}, {3,16,9,3}, {12,16,1,1}},
+        settings = {{8,1,1,1}, {9,1,2,2}, {11,1,1,1}, {8,2,4,3}, {4,3,1,2}, {5,3,1,3}, {6,3,2,1}, {8,3,1,3}, {10,3,1,1}, {11,3,1,3}, {12,3,2,1}, {14,3,1,3}, {15,3,1,2}, {3,4,1,2}, {4,4,1,3}, {5,4,1,2}, {6,4,2,3}, {8,4,1,2}, {11,4,1,2}, {12,4,2,3}, {14,4,1,2}, {15,4,1,3}, {16,4,1,2}, {3,5,1,3}, {4,5,1,2}, {6,5,2,1}, {12,5,2,1}, {15,5,1,2}, {16,5,1,3}, {3,6,1,2}, {4,6,1,3}, {8,6,1,1}, {9,6,2,2}, {11,6,1,1}, {15,6,1,3}, {16,6,1,2}, {3,7,1,2}, {4,7,1,3}, {7,7,1,2}, {8,7,4,3}, {12,7,1,2}, {14,7,1,1}, {15,7,1,3}, {16,7,1,1}, {1,8,1,1}, {2,8,2,3}, {4,8,1,2}, {6,8,1,1}, {7,8,1,3}, {8,8,1,1}, {11,8,1,1}, {12,8,1,3}, {13,8,1,1}, {15,8,1,2}, {16,8,2,3}, {18,8,1,1}, {1,9,1,2}, {2,9,1,3}, {3,9,1,1}, {6,9,1,3}, {7,9,1,2}, {12,9,1,3}, {13,9,1,2}, {16,9,1,1}, {17,9,1,3}, {18,9,1,2}, {1,10,2,2}, {6,10,1,3}, {7,10,1,2}, {12,10,2,2}, {17,10,1,3}, {18,10,1,2}, {1,11,1,2}, {2,11,2,3}, {4,11,1,2}, {6,11,1,2}, {7,11,1,3}, {8,11,1,1}, {11,11,1,1}, {12,11,1,3}, {13,11,1,1}, {15,11,1,2}, {16,11,2,3}, {18,11,1,1}, {2,12,1,1}, {3,12,1,2}, {4,12,1,3}, {7,12,2,3}, {9,12,2,2}, {11,12,1,3}, {12,12,1,2}, {15,12,1,3}, {16,12,1,2}, {17,12,1,1}, {3,13,1,2}, {4,13,1,3}, {5,13,1,1}, {8,13,1,2}, {9,13,2,3}, {11,13,1,2}, {14,13,1,1}, {15,13,1,3}, {16,13,1,1}, {3,14,1,3}, {4,14,1,2}, {15,14,1,2}, {16,14,1,3}, {3,15,1,2}, {4,15,1,3}, {5,15,1,2}, {6,15,2,3}, {8,15,1,2}, {11,15,1,2}, {12,15,2,3}, {14,15,1,2}, {15,15,1,3}, {16,15,1,2}, {4,16,1,2}, {5,16,1,3}, {6,16,2,2}, {8,16,1,3}, {10,16,1,1}, {11,16,1,3}, {12,16,2,2}, {14,16,1,3}, {15,16,1,2}, {8,17,4,3}, {8,18,1,1}, {9,18,2,2}, {11,18,1,1}},
+    },
+}
+</ProtectedString>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="RBX00000000000000000000000000000007">
+        <Properties>
+          <string name="Name">Portrait</string>
+          <ProtectedString name="Source">local UI = require(script.Parent.Parent.utils.UI)
+local Portrait = {}
+
+function Portrait.Create(w, parent, player, size, x, y)
+    local frame = UI.New('Frame', parent, {
+        Name = 'Avatar_' .. player.UserId, Size = UDim2.fromOffset(size,size),
+        Position = UDim2.fromOffset(x,y), BorderSizePixel = 0,
+    })
+    UI.Bind(w, frame, 'BackgroundColor3', 'Hover')
+    UI.Round(frame, size / 2)
+    local last = utf8.offset(player.DisplayName,2)
+    local initial = player.DisplayName:sub(1,(last or (#player.DisplayName+1))-1)
+    UI.Text(w, frame, initial, {
+        Size = UDim2.fromScale(1,1), TextSize = math.floor(size*.42), TextXAlignment = Enum.TextXAlignment.Center,
+    }, 'AccentLight')
+    local image = UI.New('ImageLabel', frame, {
+        Name = 'Headshot', Size = UDim2.fromScale(1,1), BackgroundTransparency = 1,
+        ScaleType = Enum.ScaleType.Crop, ZIndex = 2,
+        Image = ('rbxthumb://type=AvatarHeadShot&amp;id=%d&amp;w=150&amp;h=150'):format(player.UserId),
+    })
+    UI.Round(image, size/2)
+    UI.Stroke(w, frame)
+    return frame
+end
+return Portrait
+</ProtectedString>
+        </Properties>
+      </Item>
     </Item>
-    <Item class="Folder" referent="RBX00000000000000000000000000000005">
+    <Item class="Folder" referent="RBX00000000000000000000000000000008">
       <Properties>
         <string name="Name">core</string>
       </Properties>
-      <Item class="ModuleScript" referent="RBX00000000000000000000000000000006">
+      <Item class="ModuleScript" referent="RBX00000000000000000000000000000009">
         <Properties>
           <string name="Name">Dashboard</string>
           <ProtectedString name="Source">local UI=require(script.Parent.Parent.utils.UI)
 local Mascot=require(script.Parent.Mascot)
+local Portrait=require(script.Parent.Parent.components.Portrait)
+local Icon=require(script.Parent.Parent.components.Icon)
 local Overlay=require(script.Parent.Overlay)
 local Players=game:GetService('Players')
 local Dashboard={}
@@ -181,15 +391,52 @@ function Dashboard.Build(w,t,o)
  local body=UI.New('Frame',t.page,{Size=UDim2.new(1,0,0,354),BackgroundTransparency=1})
  local function card(x,y,sx,h) local f=UI.Panel(w,body,{Position=UDim2.new(x,0,0,y),Size=UDim2.new(sx,-6,0,h),ClipsDescendants=true},'Surface'); UI.Stroke(w,f); return f end
  local function label(f,txt,x,y,h,size,key) return UI.Text(w,f,txt,{Position=UDim2.fromOffset(x,y),Size=UDim2.new(1,-x-6,0,h),TextSize=size,TextTruncate=Enum.TextTruncate.AtEnd},key) end
- local hero=card(0,0,1,132); UI.Bind(w,hero,'BackgroundColor3','Panel'); local watermark,pieces=Mascot.Create(w,hero,170); watermark.AnchorPoint=Vector2.new(1,.5); watermark.Position=UDim2.new(1,-15,.5,0); for _,f in ipairs(pieces) do f.BackgroundTransparency=.91 end
- Overlay.Avatar(w,hero,49,14,16); label(hero,'Olá, '..(o.Name or p.DisplayName),76,15,28,19); label(hero,'@'..p.Name,76,44,20,11,'Muted'); label(hero,'●  '..(game:IsLoaded() and 'Jogo carregado' or 'Carregando jogo...'),14,77,20,12,'Muted'); local status=label(hero,(w.compatible==nil and '○  Verificação local' or (w.compatible and '✓  Roblox compatível' or '!  Verifique recursos'))..'     •  Interface local',14,103,20,11,'AccentLight'); w.homeStatus=status
+ local hero=card(0,0,1,132); UI.Bind(w,hero,'BackgroundColor3','Panel'); local sheen=UI.New('Frame',hero,{Size=UDim2.fromScale(1,1),BorderSizePixel=0,BackgroundTransparency=.76})
+ UI.Bind(w,sheen,'BackgroundColor3','Selected')
+ UI.Round(sheen)
+ UI.New('UIGradient',sheen,{Rotation=14,Transparency=NumberSequence.new(1,0)})
+ local watermark,pieces=Mascot.Create(w,hero,170); watermark.AnchorPoint=Vector2.new(1,.5); watermark.Position=UDim2.new(1,-15,.5,0); for _,f in ipairs(pieces) do f.BackgroundTransparency=.91 end
+ Overlay.Avatar(w,hero,49,14,16); label(hero,'Olá, '..(o.Name or p.DisplayName),76,15,28,19); label(hero,'@'..p.Name,76,44,20,11,'Muted'); label(hero,'●  '..(game:IsLoaded() and 'Jogo carregado' or 'Carregando jogo...'),14,77,20,12,'Muted')
+ local function chip(x,width,value,key)
+  local pill=UI.Panel(w,hero,{Position=UDim2.fromOffset(x,102),Size=UDim2.fromOffset(width,21),BorderSizePixel=0},'Base')
+  UI.Stroke(w,pill)
+  return UI.Text(w,pill,value,{TextSize=10,TextXAlignment=Enum.TextXAlignment.Center},key)
+ end
+ w.homeStatus=chip(14,133,w.compatible==nil and 'Verificação local' or (w.compatible and 'Roblox compatível' or 'Verifique recursos'),'AccentLight')
+ chip(154,91,'Interface local','Muted')
  local a=card(0,142,.25,64); local b=card(.25,142,.25,64); local c=card(.5,142,.25,64); local d=card(.75,142,.25,64)
- label(a,'Sessão',10,7,15,10,'Muted'); label(a,'Ativa',10,26,24,17,'AccentLight'); label(b,'Jogadores',10,7,15,10,'Muted'); local count=label(b,tostring(#Players:GetPlayers())..' online',10,26,24,15); local function refresh() if count.Parent then count.Text=tostring(#Players:GetPlayers())..' online' end end
- w.scope:Connect(Players.PlayerAdded,refresh); w.scope:Connect(Players.PlayerRemoving,function() w.scope:Add(task.defer(refresh)) end)
- label(c,'Ambiente',10,7,15,10,'Muted'); label(c,game:GetService('RunService'):IsStudio() and 'Studio' or 'Roblox',10,26,24,14); label(d,'Interface',10,7,15,10,'Muted'); label(d,'WYX 0.3',10,26,24,14)
+ for _,entry in ipairs({{a,'home'},{b,'players'},{c,'sliders'},{d,'settings'}}) do
+  Icon.Draw(w,entry[1],entry[2],14,UDim2.new(1,-23,0,10),'Muted')
+ end
+ label(a,'Sessão',10,7,15,10,'Muted'); label(a,'Ativa',10,26,24,17,'AccentLight'); label(b,'Jogadores',10,7,15,10,'Muted'); local count=label(b,'',10,26,24,16)
+ local faces={}
+ local function refresh(leaving)
+  local members={}
+  for _,player in ipairs(Players:GetPlayers()) do
+   if player~=leaving then table.insert(members,player) end
+  end
+  table.sort(members,function(lhs,rhs)
+   if lhs==rhs then return false end
+   if lhs==p or rhs==p then return lhs==p end
+   return lhs.UserId&lt;rhs.UserId
+  end)
+  count.Text=tostring(#members)
+  local slots=math.min(#members, b.AbsoluteSize.X&gt;=125 and 3 or 2)
+  for i=1,3 do
+   local member=i&lt;=slots and members[i] or nil
+   if faces[i] and faces[i].player~=member then faces[i].frame:Destroy(); faces[i]=nil end
+   if member and not faces[i] then faces[i]={player=member,frame=Portrait.Create(w,b,member,23,0,0)} end
+   if member then faces[i].frame.Position=UDim2.new(1,-32-(slots-i)*16,0,31); faces[i].frame.ZIndex=i+1 end
+  end
+ end
+ w.scope:Connect(Players.PlayerAdded,function() refresh() end)
+ w.scope:Connect(Players.PlayerRemoving,refresh)
+ w.scope:Connect(b:GetPropertyChangedSignal('AbsoluteSize'),function() refresh() end)
+ refresh()
+ label(c,'Ambiente',10,7,15,10,'Muted'); label(c,game:GetService('RunService'):IsStudio() and 'Studio' or 'Roblox',10,26,24,14); label(d,'Interface',10,7,15,10,'Muted'); label(d,'WYX 0.4',10,26,24,14)
  local account=card(0,216,.59,100); local info=card(.59,216,.41,100)
  label(account,'Conta Roblox',12,7,20,11,'Muted'); label(account,p.DisplayName..'  @'..p.Name,12,28,24,15); label(account,'ID '..p.UserId..'  •  '..p.AccountAge..' dias de conta',12,59,22,11,'Muted')
- label(info,'Comunidade',12,7,20,11,'Muted'); label(info,'◈  WYX Studio',12,29,22,14); label(info,'⌘  Interface Library',12,56,22,11,'Muted')
+ label(info,'Comunidade',12,7,20,11,'Muted'); Icon.Draw(w,info,'players',16,UDim2.fromOffset(12,34),'AccentLight'); label(info,'WYX Studio',37,29,22,14); Icon.Draw(w,info,'sliders',14,UDim2.fromOffset(13,61),'Muted'); label(info,'Interface Library',37,56,22,11,'Muted')
  local function arrange()
   local narrow=t.page.AbsoluteSize.X&lt;500
   for index,tile in ipairs({a,b,c,d}) do
@@ -210,7 +457,7 @@ return Dashboard
 </ProtectedString>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="RBX00000000000000000000000000000007">
+      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000A">
         <Properties>
           <string name="Name">GoatShape</string>
           <ProtectedString name="Source">-- Logo WYX normalizada em uma grade de 128 unidades.
@@ -255,7 +502,7 @@ return { contours = contours, strips = strips }
 </ProtectedString>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="RBX00000000000000000000000000000008">
+      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000B">
         <Properties>
           <string name="Name">Mascot</string>
           <ProtectedString name="Source">local UI = require(script.Parent.Parent.utils.UI)
@@ -312,7 +559,7 @@ return Mascot
 </ProtectedString>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="RBX00000000000000000000000000000009">
+      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000C">
         <Properties>
           <string name="Name">Overlay</string>
           <ProtectedString name="Source">local UI = require(script.Parent.Parent.utils.UI)
@@ -320,22 +567,11 @@ local Mascot = require(script.Parent.Mascot)
 local Players = game:GetService('Players')
 local Run = game:GetService('RunService')
 local Marketplace = game:GetService('MarketplaceService')
+local Portrait = require(script.Parent.Parent.components.Portrait)
 local Overlay = {}
 
 function Overlay.Avatar(w, parent, size, x, y)
-    local image = UI.New('ImageLabel', parent, {
-        Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(x, y), Image = '',
-    })
-    UI.Bind(w, image, 'BackgroundColor3', 'Surface')
-    UI.Round(image, size / 2)
-    w.scope:Add(task.spawn(function()
-        local ok, url = pcall(function()
-            return Players:GetUserThumbnailAsync(Players.LocalPlayer.UserId,
-                Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
-        end)
-        if ok and image.Parent then image.Image = url end
-    end))
-    return image
+    return Portrait.Create(w, parent, Players.LocalPlayer, size, x, y)
 end
 
 function Overlay.Attach(w, options)
@@ -421,7 +657,7 @@ return Overlay
 </ProtectedString>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000A">
+      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000D">
         <Properties>
           <string name="Name">Startup</string>
           <ProtectedString name="Source">local UI=require(script.Parent.Parent.utils.UI)
@@ -479,7 +715,7 @@ function Startup.Show(w,options,done)
     if scope.closed then return end; sub.Text='Step '..i..' of 4'; rows[i].Text='◉   '..labels[i]; UI.Bind(w,rows[i],'TextColor3','AccentLight'); wait(.60)
     local ok,result=pcall(check); local good=ok and result; all=all and good; rows[i].Text=(good and '✓   ' or '!   ')..labels[i]; UI.Bind(w,rows[i],'TextColor3',good and 'AccentLight' or 'Danger'); wait(.42)
    end
-   w.compatible=all; if w.homeStatus then w.homeStatus.Text=(all and '✓  Roblox compatível' or '!  Verifique recursos')..'     •  Interface local' end
+   w.compatible=all; if w.homeStatus then w.homeStatus.Text=(all and '✓  Roblox compatível' or '!  Verifique recursos') end
    title.Text=all and 'Roblox compatible' or 'Compatibility warning'; sub.Text=all and 'All good, opening interface...' or 'Alguns recursos não carregaram'; wait(.7)
    spin:Disconnect(); logo.Visible=false; steps.Visible=false; title.Visible=false; sub.Visible=false
    local outline,segments=Mascot.Create(w,card,112,true); outline.AnchorPoint=Vector2.new(.5,.5); outline.Position=UDim2.fromScale(.5,.42)
@@ -500,7 +736,7 @@ return Startup
 </ProtectedString>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000B">
+      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000E">
         <Properties>
           <string name="Name">Window</string>
           <ProtectedString name="Source">local UI=require(script.Parent.Parent.utils.UI)
@@ -508,6 +744,8 @@ local Scope=require(script.Parent.Parent.utils.Scope)
 local Motion=require(script.Parent.Parent.animations.Motion)
 local Royal=require(script.Parent.Parent.themes.Royal)
 local Gesture=require(script.Parent.Parent.utils.Gesture)
+local Portrait=require(script.Parent.Parent.components.Portrait)
+local Icon=require(script.Parent.Parent.components.Icon)
 local Controls=require(script.Parent.Parent.components.Controls)
 local Mascot=require(script.Parent.Mascot)
 local Startup=require(script.Parent.Startup)
@@ -523,6 +761,7 @@ for name,fn in pairs(Controls) do Section[name]=fn; Tab[name]=function(self,o) i
 function Window.new(o)
     o=o or {}; assert(RunService:IsClient(),'WYX deve ser carregada por um LocalScript')
     local w=setmetatable({Theme=table.clone(Royal),scope=Scope.new(),bindings=setmetatable({},{__mode='k'}),tabs={},settings=o.Settings or {},ready=false},Window)
+    w.iconAtlas=o.IconAtlas
     w.toggleKey=o.ToggleKey or Enum.KeyCode.RightShift; w.overlayKey=o.OverlayKey or Enum.KeyCode.F8; w.motion=Motion.new(o.AnimationScale); w.scope:Add(w.motion)
     for k,v in pairs(o.Theme or {}) do if w.Theme[k] and typeof(v)=='Color3' then w.Theme[k]=v end end
     w.gui=w.scope:Add(UI.New('ScreenGui',o.Parent or Players.LocalPlayer:WaitForChild('PlayerGui'),{Name='WYX_UI',ResetOnSpawn=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,DisplayOrder=o.DisplayOrder or 20}))
@@ -575,7 +814,7 @@ function Window:SetOverlay(state) self.overlayEnabled=state==true; self.overlay.
 function Window:SetMenuSync(state) self.menuSync=state==true; self:SetSetting('MenuSync',self.menuSync) end
 function Window:SetToggleKey(key) assert(typeof(key)=='EnumItem' and key.EnumType==Enum.KeyCode); self.toggleKey=key end
 function Window:SetOverlayKey(key) assert(typeof(key)=='EnumItem' and key.EnumType==Enum.KeyCode); self.overlayKey=key end
-function Window:CreateDashboard(o) local t=self:CreateTab({Name='Home',Icon='⌂',Dashboard=true}); Dashboard.Build(self,t,o or {}); return t end
+function Window:CreateDashboard(o) local t=self:CreateTab({Name='Home',Icon='home',Dashboard=true}); Dashboard.Build(self,t,o or {}); return t end
 function Window:SetTheme(theme)
     for k,v in pairs(theme) do if self.Theme[k] and typeof(v)=='Color3' then self.Theme[k]=v end end
     for obj,props in pairs(self.bindings) do if obj.Parent then if props.BackgroundColor3 then self.motion:Cancel(obj) end; for prop,key in pairs(props) do obj[prop]=self.Theme[key] end end end
@@ -591,22 +830,41 @@ end
 function Window:CreateNotification(o)
     o=o or {}; assert(not self.scope.closed,'Janela encerrada'); local w=self; local scope=Scope.new(); w.scope:Add(scope)
     local n=scope:Add(UI.New('CanvasGroup',w.toasts,{Size=UDim2.new(1,0,0,76),GroupTransparency=1,ZIndex=10})); UI.Bind(w,n,'BackgroundColor3','Panel'); UI.Round(n); UI.Stroke(w,n)
-    UI.Text(w,n,o.Title or 'WYX',{Position=UDim2.fromOffset(12,7),Size=UDim2.new(1,-48,0,22),TextSize=14},'AccentLight')
-    UI.Text(w,n,o.Content or '',{Position=UDim2.fromOffset(12,30),Size=UDim2.new(1,-24,0,39),TextWrapped=true,TextSize=12},'Muted')
+    local inset=12
+    if o.Player then Portrait.Create(w,n,o.Player,44,10,16); inset=65 end
+    UI.Text(w,n,o.Title or 'WYX',{Position=UDim2.fromOffset(inset,7),Size=UDim2.new(1,-inset-36,0,22),TextSize=14},'AccentLight')
+    UI.Text(w,n,o.Content or '',{Position=UDim2.fromOffset(inset,30),Size=UDim2.new(1,-inset-12,0,39),TextWrapped=true,TextSize=12},'Muted')
     local x=UI.Button(w,n,'×',{Position=UDim2.new(1,-34,0,6),Size=UDim2.fromOffset(26,24)},scope)
     local closing=false; local function dismiss() if closing or scope.closed then return end; closing=true; w.motion:Play(n,{GroupTransparency=1},.18); scope:Add(task.delay(.2*w.motion.scale,function() scope:Destroy() end)) end
     scope:Connect(x.Activated,dismiss); w.motion:Play(n,{GroupTransparency=0},.22); scope:Add(task.delay(math.max(.5,tonumber(o.Duration) or 4),dismiss)); return {Destroy=dismiss}
 end
 function Window:CreateTab(o)
-    o=type(o)=='string' and {Name=o} or o or {}; local w=self; local t=setmetatable({window=w,rows={},sections={},name=o.Name or 'Aba',icon=o.Icon or '·',dashboard=o.Dashboard==true},Tab)
-    t.button=UI.Button(w,w.nav,t.icon,{Size=UDim2.fromOffset(33,30),TextSize=16,TextTruncate=Enum.TextTruncate.AtEnd})
+    o=type(o)=='string' and {Name=o} or o or {}; local w=self; local t=setmetatable({window=w,rows={},rowFilters={},sections={},name=o.Name or 'Aba',icon=o.Icon or 'sliders',dashboard=o.Dashboard==true},Tab)
+    t.button=UI.Button(w,w.nav,Icon.Has(t.icon) and '' or t.icon,{Size=UDim2.fromOffset(33,30),TextSize=16,TextTruncate=Enum.TextTruncate.AtEnd},w.scope,'Base')
+    if Icon.Has(t.icon) then
+        t.graphic=Icon.Draw(w,t.button,t.icon,18,UDim2.fromOffset(8,6),'Muted')
+        t.caption=UI.Text(w,t.button,t.name,{Position=UDim2.fromOffset(32,0),Size=UDim2.new(1,-35,1,0),TextSize=12,Visible=false,TextTruncate=Enum.TextTruncate.AtEnd},'AccentLight')
+    end
     t.page=UI.New('ScrollingFrame',w.pages,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,BorderSizePixel=0,Visible=false,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=3}); UI.List(t.page,9); UI.New('UIPadding',t.page,{PaddingRight=UDim.new(0,5)})
     w:Tooltip(t.button,t.name,w.scope); w.tabs[#w.tabs+1]=t; w.scope:Connect(t.button.Activated,function() t:Select() end); if not w.selected then t:Select() end; return t
 end
 function Tab:Select()
     local w=self.window
-    if w.selected then local old=w.selected; old.page.Visible=false; old.button.Text=old.icon; old.button.TextSize=16; old.button.Size=UDim2.fromOffset(33,30); UI.Bind(w,old.button,'TextColor3','Muted') end
-    w.selected=self; self.page.Visible=true; self.button.Text=self.icon..'  '..self.name; self.button.Size=UDim2.fromOffset(math.max(74,#self.name*7+30),30); self.button.TextSize=12; UI.Bind(w,self.button,'TextColor3','AccentLight')
+    local function selectTab(tab, selected)
+        tab.page.Visible=selected
+        tab.button.Size=UDim2.fromOffset(selected and math.max(78,#tab.name*8+39) or 33,30)
+        UI.Bind(w,tab.button,'BackgroundColor3', selected and 'Selected' or 'Base')
+        if tab.graphic then
+            tab.caption.Visible=selected
+            Icon.Tint(w,tab.graphic,selected and 'AccentLight' or 'Muted')
+        else
+            tab.button.Text=selected and (tab.icon..'  '..tab.name) or tab.icon
+            tab.button.TextSize=selected and 12 or 16
+        end
+    end
+    if w.selected then selectTab(w.selected,false) end
+    w.selected=self
+    selectTab(self,true)
     w.search.Visible=not self.dashboard; w.pages.Position=UDim2.fromOffset(0,self.dashboard and 0 or 38); w.pages.Size=UDim2.new(1,0,1,self.dashboard and 0 or -38)
     w.search.Text=''; self:Filter(''); self.page.Position=UDim2.fromOffset(8,0); w.motion:Play(self.page,{Position=UDim2.fromOffset(0,0)},.19)
 end
@@ -614,7 +872,7 @@ function Tab:Register(row,name,scope)
     self.rows[row]=string.lower(name); scope:Add(function() self.rows[row]=nil end); self:Filter(self.window.search.Text)
 end
 function Tab:Filter(query)
-    query=string.lower(query or ''); for row,name in pairs(self.rows) do row.Visible=query=='' or string.find(name,query,1,true)~=nil end
+    query=string.lower(query or ''); for row,name in pairs(self.rows) do local match=query=='' or string.find(name,query,1,true)~=nil; if self.rowFilters[row] then row.Visible=self.rowFilters[row](query,match) else row.Visible=match end end
     for _,s in ipairs(self.sections) do local visible=query==''; if not visible then for _,row in ipairs(s.body:GetChildren()) do if self.rows[row] and row.Visible then visible=true; break end end end; s.body.Visible=visible end
 end
 function Tab:CreateSection(o)
@@ -628,15 +886,16 @@ return Window
         </Properties>
       </Item>
     </Item>
-    <Item class="Folder" referent="RBX0000000000000000000000000000000C">
+    <Item class="Folder" referent="RBX0000000000000000000000000000000F">
       <Properties>
         <string name="Name">themes</string>
       </Properties>
-      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000D">
+      <Item class="ModuleScript" referent="RBX00000000000000000000000000000010">
         <Properties>
           <string name="Name">Royal</string>
           <ProtectedString name="Source">return {
     Accent = Color3.fromRGB(65,105,225), AccentLight = Color3.fromRGB(113,151,255),
+    Selected = Color3.fromRGB(35,45,73),
     Base = Color3.fromRGB(23,23,29), Panel = Color3.fromRGB(21,21,27),
     Surface = Color3.fromRGB(33,33,40), Hover = Color3.fromRGB(42,43,55),
     Border = Color3.fromRGB(53,53,65), Text = Color3.fromRGB(238,241,250),
@@ -647,11 +906,11 @@ return Window
         </Properties>
       </Item>
     </Item>
-    <Item class="Folder" referent="RBX0000000000000000000000000000000E">
+    <Item class="Folder" referent="RBX00000000000000000000000000000011">
       <Properties>
         <string name="Name">utils</string>
       </Properties>
-      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000F">
+      <Item class="ModuleScript" referent="RBX00000000000000000000000000000012">
         <Properties>
           <string name="Name">Gesture</string>
           <ProtectedString name="Source">local UIS=game:GetService('UserInputService')
@@ -675,7 +934,7 @@ return Gesture
 </ProtectedString>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="RBX00000000000000000000000000000010">
+      <Item class="ModuleScript" referent="RBX00000000000000000000000000000013">
         <Properties>
           <string name="Name">Scope</string>
           <ProtectedString name="Source">local Scope = {}
@@ -715,7 +974,7 @@ return Scope
 </ProtectedString>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="RBX00000000000000000000000000000011">
+      <Item class="ModuleScript" referent="RBX00000000000000000000000000000014">
         <Properties>
           <string name="Name">UI</string>
           <ProtectedString name="Source">local UI = {}
@@ -745,7 +1004,7 @@ function UI.Button(w,parent,value,props,scope,key)
     local o=UI.New('TextButton',parent,p); UI.Round(o,7); UI.Bind(w,o,'BackgroundColor3',key or 'Surface'); UI.Bind(w,o,'TextColor3',key=='Accent' and 'White' or 'Text')
     local s=scope or w.scope
     s:Connect(o.MouseEnter,function() w.motion:Play(o,{BackgroundColor3=w.Theme[key=='Accent' and 'AccentLight' or 'Hover']},.13) end)
-    s:Connect(o.MouseLeave,function() w.motion:Play(o,{BackgroundColor3=w.Theme[key or 'Surface']},.15) end)
+    s:Connect(o.MouseLeave,function() w.motion:Play(o,{BackgroundColor3=w.Theme[w.bindings[o].BackgroundColor3]},.15) end)
     return o
 end
 function UI.Box(w,parent,value,props)

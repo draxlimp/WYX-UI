@@ -25,7 +25,7 @@ function UI.Button(w,parent,value,props,scope,key)
     local o=UI.New('TextButton',parent,p); UI.Round(o,7); UI.Bind(w,o,'BackgroundColor3',key or 'Surface'); UI.Bind(w,o,'TextColor3',key=='Accent' and 'White' or 'Text')
     local s=scope or w.scope
     s:Connect(o.MouseEnter,function() w.motion:Play(o,{BackgroundColor3=w.Theme[key=='Accent' and 'AccentLight' or 'Hover']},.13) end)
-    s:Connect(o.MouseLeave,function() w.motion:Play(o,{BackgroundColor3=w.Theme[key or 'Surface']},.15) end)
+    s:Connect(o.MouseLeave,function() w.motion:Play(o,{BackgroundColor3=w.Theme[w.bindings[o].BackgroundColor3]},.15) end)
     return o
 end
 function UI.Box(w,parent,value,props)

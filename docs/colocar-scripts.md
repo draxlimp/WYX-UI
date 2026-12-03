@@ -33,7 +33,7 @@ local MeuScript = require(script.Parent:WaitForChild("MeuScript"))
 
 local janela = WYX:CreateWindow({Overlay = true})
 janela:CreateDashboard()
-local aba = janela:CreateTab({Name = "Visual", Icon = "◇"})
+local aba = janela:CreateTab({Name = "Visual", Icon = "sliders"})
 local secao = aba:CreateSection("Câmera")
 
 local fov = secao:CreateSlider({
