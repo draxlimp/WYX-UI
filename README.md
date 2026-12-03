@@ -26,3 +26,7 @@ Baixe a [prévia interativa em HTML](docs/preview.html?raw=1) e abra o arquivo e
 A navegação usa quatro [ícones em PNG](assets/icons). Passe `Icon = "home"`, `"sliders"`, `"players"` ou `"settings"` ao criar uma aba. O modelo do Studio inclui os pixels e uma alternativa visual para experiências com imagens editáveis desativadas. Para usar uma textura Roblox própria, importe `assets/icons/atlas.png` (128 × 32) e configure `IconAtlas = "rbxassetid://SEU_ID"` em `CreateWindow`.
 
 Em **Servidor**, pesquise pelo nome de exibição ou pelo @usuário. A lista acompanha as entradas e saídas e mostra a miniatura do avatar Roblox. A prévia HTML usa três retratos ilustrativos para funcionar offline.
+
+## WYX HUB
+
+A integração da versão V2 com os controles nativos da WYX está disponível em [WYX-Hub.rbxmx](dist/WYX-Hub.rbxmx?raw=1). Consulte o [guia do Hub](docs/wyx-hub.md) e o [código-fonte](examples/WYXHub.client.luau). Use esta versão no lugar da demonstração, em uma experiência própria de teste.
